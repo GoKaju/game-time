@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onUnmounted, ref } from 'vue'
 import { COLORS } from '../store/colors'
 import { useGameStore } from '../store/use-game-time'
 import StopwatchIllustration from './StopwatchIllustration.vue'
@@ -15,6 +16,51 @@ const onSecondsChange = (event: Event) => {
   const input = event.target as HTMLInputElement
   game.setSeconds(Number(input.value))
   input.value = String(game.seconds)
+}
+
+// Reordenar: las filas no se mueven en el DOM, solo cambian de jugador, así
+// que el asa capturada sigue recibiendo el arrastre.
+const SCROLL_EDGE = 120
+const SCROLL_STEP = 6
+const rows = ref<HTMLElement[]>([])
+const handles = ref<HTMLElement[]>([])
+const dragged = ref<number | null>(null)
+let pointerY = 0
+let frame = 0
+
+const dragFrame = () => {
+  if (dragged.value === null) return
+  if (pointerY < SCROLL_EDGE) window.scrollBy(0, -SCROLL_STEP)
+  else if (pointerY > window.innerHeight - SCROLL_EDGE)
+    window.scrollBy(0, SCROLL_STEP)
+
+  const tops = rows.value.map(row => row.getBoundingClientRect().top)
+  const target = Math.max(0, tops.filter(top => top <= pointerY).length - 1)
+  if (target !== dragged.value) {
+    game.movePlayer(dragged.value, target)
+    dragged.value = target
+  }
+  frame = requestAnimationFrame(dragFrame)
+}
+
+const startDrag = (event: PointerEvent, index: number) => {
+  if (event.button !== 0 || dragged.value !== null) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  pointerY = event.clientY
+  dragged.value = index
+  frame = requestAnimationFrame(dragFrame)
+}
+
+const endDrag = () => {
+  dragged.value = null
+  cancelAnimationFrame(frame)
+}
+onUnmounted(endDrag)
+
+const moveWithKeyboard = (index: number, step: number) => {
+  game.movePlayer(index, index + step)
+  handles.value[index + step]?.focus()
 }
 
 const playerStyle = (color: number) => ({
@@ -63,9 +109,27 @@ const playerStyle = (color: number) => ({
       <div
         v-for="(player, index) in game.players"
         :key="index"
+        ref="rows"
         class="player"
+        :class="{ dragged: dragged === index }"
         :style="playerStyle(player.color)"
       >
+        <button
+          v-if="game.players.length > 1"
+          ref="handles"
+          class="handle"
+          :aria-label="`Mover a ${game.nameOf(index)}: arrastra o usa las flechas`"
+          @pointerdown="startDrag($event, index)"
+          @pointermove="pointerY = $event.clientY"
+          @pointerup="endDrag"
+          @pointercancel="endDrag"
+          @contextmenu.prevent
+          @touchstart.prevent
+          @keydown.up.prevent="moveWithKeyboard(index, -1)"
+          @keydown.down.prevent="moveWithKeyboard(index, 1)"
+        >
+          <svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14" /></svg>
+        </button>
         <button
           :aria-label="`Cambiar color, ahora ${COLORS[player.color].name}`"
           @click="game.changeColor(index)"
@@ -205,6 +269,10 @@ label input {
   border-radius: 14px;
 }
 
+.player.dragged {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
 .player button {
   display: grid;
   flex: none;
@@ -214,6 +282,11 @@ label input {
   padding: 0;
   border-radius: 10px;
   background: none;
+}
+
+.player .handle {
+  cursor: grab;
+  touch-action: none;
 }
 
 .player svg {

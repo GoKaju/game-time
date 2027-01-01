@@ -57,6 +57,19 @@ describe('useGameStore', () => {
     expect(game.isFinished).toBe(true)
   })
 
+  it('should reorder players and ignore moves out of range', () => {
+    const game = useGameStore()
+    game.addPlayer()
+    const names = () => game.players.map(({ name }) => name.slice(-1)).join('')
+    game.movePlayer(0, 2)
+    expect(names()).toBe('231')
+    game.movePlayer(2, 1)
+    expect(names()).toBe('213')
+    game.movePlayer(0, -1)
+    game.movePlayer(2, 3)
+    expect(names()).toBe('213')
+  })
+
   it('should keep one color per player', () => {
     const game = useGameStore()
     const unique = () => new Set(game.players.map(({ color }) => color)).size

@@ -159,6 +159,12 @@ export const useGameStore = defineStore('game-time', () => {
     if (players.value.length > 1) players.value.splice(index, 1)
   }
 
+  const movePlayer = (from: number, to: number) => {
+    if (to < 0 || to >= players.value.length || from === to) return
+    const [player] = players.value.splice(from, 1)
+    players.value.splice(to, 0, player)
+  }
+
   /** Pasa al siguiente color libre; si no quedan, intercambia con su dueño. */
   const changeColor = (index: number) => {
     const player = players.value[index]
@@ -202,6 +208,7 @@ export const useGameStore = defineStore('game-time', () => {
     stopGame,
     addPlayer,
     removePlayer,
+    movePlayer,
     changeColor,
     setSeconds,
   }
