@@ -1,99 +1,208 @@
 import { defineStore } from 'pinia'
+import { computed, ref, watch } from 'vue'
+import { playSound, stopSound, unlockSound } from '../composables/use-sound'
 import useTimer from '../composables/use-timer'
-// import end.mp3
-// const END_SOUND_EFFECT = '../assets/end.mp3'
-import END_SOUND_EFFECT from '../assets/end.mp3'
+import { COLORS } from './colors'
 
-const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink','black']
+const STORAGE_KEY = 'game-time'
+const MAX_SECONDS = 999
+const DEFAULT_SECONDS = 30
+const BEEP_FROM_SECONDS = 5
+/** Un segundo toque antes de este tiempo se toma como rebote. */
+const TAP_GUARD_MS = 250
 
 export interface Player {
-  color: string
-  code: number
+  name: string
+  /** Índice en COLORS */
+  color: number
 }
 
-const timer = useTimer(30)
+interface Settings {
+  seconds: number
+  beeps: boolean
+  players: Player[]
+}
 
-export const useGameStore = defineStore('game-time', {
-  state: () => ({
-    players: [] as Player[],
-    seconds: 30,
-    actualPlayerIndex: -1,
-    isPlaying: false,
-    timer: timer,
-  }),
-  getters: {
-    playersCount(state) {
-      return state.players.length
-    },
+const loadSettings = (): Settings => {
+  const defaults: Settings = {
+    seconds: DEFAULT_SECONDS,
+    beeps: true,
+    players: [0, 1].map(color => ({ name: `Jugador ${color + 1}`, color })),
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    return saved?.players?.length ? { ...defaults, ...saved } : defaults
+  } catch {
+    return defaults
+  }
+}
 
-    actualPlayer(state) {
-      const actualPlayer = { ...state.players[state.actualPlayerIndex] }
-      if (!actualPlayer)
-        return {
-          color: 'black',
-          code: 0,
-        }
-      // alerting with color
-      const { seconds, tenths } = state.timer.timer
+export const useGameStore = defineStore('game-time', () => {
+  const settings = loadSettings()
+  const players = ref(settings.players)
+  const seconds = ref(settings.seconds)
+  const beeps = ref(settings.beeps)
 
-      if (
-        (seconds <= 10 && seconds > 5 && tenths % 9 === 0) ||
-        (seconds <= 5 && seconds > 3 && tenths % 5 === 0) ||
-        (seconds <= 3 && seconds > 0 && tenths % 2 === 0)
-      ) {
-        actualPlayer.color = 'white'
+  const isPlaying = ref(false)
+  const isPaused = ref(false)
+  const currentIndex = ref(0)
+  const timer = useTimer(seconds.value)
+  let lastTap = 0
+
+  const nameOf = (index: number) =>
+    players.value[index].name.trim() || `Jugador ${index + 1}`
+
+  const nextIndex = computed(
+    () => (currentIndex.value + 1) % players.value.length,
+  )
+  const canAddPlayer = computed(() => players.value.length < COLORS.length)
+
+  watch(
+    [players, seconds, beeps],
+    () => {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            players: players.value,
+            seconds: seconds.value,
+            beeps: beeps.value,
+          }),
+        )
+      } catch {
+        // Sin almacenamiento (modo privado): solo se pierde el recuerdo
       }
-
-      return actualPlayer
     },
-  },
-  actions: {
-    // game actions
-    startGame() {
-      if (this.players.length === 0) return
-      if (this.seconds <= 0) return
-      // load audio
+    { deep: true },
+  )
 
-      const audio = new Audio(END_SOUND_EFFECT)
-
-      timer.onEndTime(() => {
-        audio.play()
-      })
-      audio.src = END_SOUND_EFFECT
-
-      this.isPlaying = true
-      this.actualPlayerIndex = 0
-      this.timer.start()
+  // sonidos
+  timer.onEndTime(() => {
+    playSound('end')
+    navigator.vibrate?.([300, 120, 300])
+  })
+  watch(
+    () => Math.ceil(timer.remaining.value / 1000),
+    (left, previous) => {
+      if (!beeps.value || !timer.isRunning.value || left >= previous) return
+      if (left > 0 && left <= BEEP_FROM_SECONDS) playSound('beep')
     },
-    nextPlayer() {
-      this.actualPlayerIndex =
-        (this.actualPlayerIndex + 1) % this.players.length
+  )
 
-      this.timer.restart()
-    },
-    stopGame() {
-      this.isPlaying = false
-      this.actualPlayerIndex = -1
-      this.timer.reset()
-    },
+  // turnos
+  const goToTurn = (index: number) => {
+    const count = players.value.length
+    stopSound()
+    currentIndex.value = (index + count) % count
+    isPaused.value = false
+    timer.restart()
+  }
 
-    // player actions
-    addPlayer() {
-      if (this.players.length >= COLORS.length) return
+  const startGame = () => {
+    unlockSound()
+    timer.setSeconds(seconds.value)
+    lastTap = performance.now()
+    isPlaying.value = true
+    goToTurn(0)
+  }
 
-      this.players.push({
-        color: COLORS[this.players.length],
-        code: this.players.length + 1,
-      })
-    },
-    removeLastPlayer() {
-      this.players.pop()
-    },
+  const tap = () => {
+    const now = performance.now()
+    if (!isPlaying.value || isPaused.value || now - lastTap < TAP_GUARD_MS)
+      return
+    lastTap = now
+    goToTurn(nextIndex.value)
+  }
 
-    // time actions
-    setSeconds(seconds: number) {
-      this.seconds = seconds
-      this.timer.setSeconds(seconds)
-    },
-  },
+  const pause = () => {
+    timer.stop()
+    stopSound()
+    isPaused.value = true
+  }
+
+  const resume = () => {
+    unlockSound()
+    isPaused.value = false
+    timer.start()
+  }
+
+  const restartTurn = () => {
+    unlockSound()
+    goToTurn(currentIndex.value)
+  }
+
+  const previousTurn = () => {
+    unlockSound()
+    goToTurn(currentIndex.value - 1)
+  }
+
+  const stopGame = () => {
+    stopSound()
+    timer.reset()
+    isPaused.value = false
+    isPlaying.value = false
+  }
+
+  // configuración
+  const addPlayer = () => {
+    if (!canAddPlayer.value) return
+    const color = COLORS.findIndex(
+      (_, index) => !players.value.some(player => player.color === index),
+    )
+    let number = players.value.length + 1
+    while (players.value.some(({ name }) => name === `Jugador ${number}`))
+      number++
+    players.value.push({ name: `Jugador ${number}`, color })
+  }
+
+  const removePlayer = (index: number) => {
+    if (players.value.length > 1) players.value.splice(index, 1)
+  }
+
+  /** Pasa al siguiente color libre; si no quedan, intercambia con su dueño. */
+  const changeColor = (index: number) => {
+    const player = players.value[index]
+    const ownerOf = (color: number) =>
+      players.value.find(other => other.color === color)
+    let color = player.color
+    do color = (color + 1) % COLORS.length
+    while (canAddPlayer.value && ownerOf(color))
+
+    const owner = ownerOf(color)
+    if (owner) owner.color = player.color
+    player.color = color
+  }
+
+  const setSeconds = (value: number) => {
+    seconds.value = Math.min(
+      MAX_SECONDS,
+      Math.max(1, Math.round(value) || DEFAULT_SECONDS),
+    )
+  }
+
+  return {
+    players,
+    seconds,
+    beeps,
+    isPlaying,
+    isPaused,
+    currentIndex,
+    nextIndex,
+    canAddPlayer,
+    duration: timer.duration,
+    remaining: timer.remaining,
+    isFinished: timer.isFinished,
+    nameOf,
+    startGame,
+    tap,
+    pause,
+    resume,
+    restartTurn,
+    previousTurn,
+    stopGame,
+    addPlayer,
+    removePlayer,
+    changeColor,
+    setSeconds,
+  }
 })

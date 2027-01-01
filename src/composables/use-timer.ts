@@ -1,78 +1,45 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-export interface Time {
-  seconds: number
-  tenths: number // 9-0
-}
+const TICK_MS = 50
 
-export interface Alert {
-  code: string
-  secondsFromStart: number
-  secondsFromEnd: number
-  alertInterval: number // milliseconds
-  callback: () => void
-}
+/**
+ * Cuenta regresiva basada en una hora límite, no en contar intervalos: así no
+ * se atrasa cuando el navegador frena los temporizadores.
+ */
+export default function useTimer(seconds: number = 60) {
+  const duration = ref(seconds * 1000)
+  const remaining = ref(duration.value)
+  const isRunning = ref(false)
+  const isFinished = computed(() => remaining.value <= 0)
 
-export default function useTimer(seconds: number = 60, tenths: number = 0) {
-  let initialSeconds = seconds
-  const timer = ref<Time>({ seconds: initialSeconds, tenths })
+  let deadline = 0
   let interval: ReturnType<typeof setInterval> | null = null
-  //   const alerts = ref<Alert[]>([])
-  const endHandler = ref<() => void>()
-
-  const setSeconds = (seconds: number) => {
-    initialSeconds = seconds
-    timer.value.seconds = seconds
-  }
-
-  //   const setAlert = (alert: Alert) => {
-  //     alerts.value.push(alert)
-  //   }
-
-  const start = () => {
-    interval = setInterval(() => {
-      calculateTime()
-    }, 100)
-    console.log('timer started', interval)
-  }
-
-  const calculateTime = () => {
-    if (timer.value.tenths === 0) {
-      timer.value.tenths = 10
-      timer.value.seconds--
-    }
-
-    timer.value.tenths -= 1
-
-    if (timer.value.seconds <= 0 && timer.value.tenths <= 0) {
-      stop()
-      if (endHandler.value) endHandler.value()
-    }
-
-    // checkAlerts()
-  }
+  let endHandler: (() => void) | undefined
 
   const stop = () => {
-    console.log('timer to stop', interval)
-    if (interval) {
-      // list intervals
-
-      clearInterval(interval)
-      interval = null
-      console.log('timer stopped', interval)
-    }
+    if (interval) clearInterval(interval)
+    interval = null
+    isRunning.value = false
   }
 
-  //   const checkAlerts = () => {}
+  const tick = () => {
+    remaining.value = Math.max(0, deadline - performance.now())
+    if (remaining.value > 0) return
+    stop()
+    endHandler?.()
+  }
 
-  const onEndTime = (callback: () => void) => {
-    endHandler.value = callback
+  const start = () => {
+    stop()
+    if (isFinished.value) return
+    deadline = performance.now() + remaining.value
+    isRunning.value = true
+    interval = setInterval(tick, TICK_MS)
   }
 
   const reset = () => {
     stop()
-    timer.value.seconds = initialSeconds
-    timer.value.tenths = 0
+    remaining.value = duration.value
   }
 
   const restart = () => {
@@ -80,5 +47,25 @@ export default function useTimer(seconds: number = 60, tenths: number = 0) {
     start()
   }
 
-  return { timer, onEndTime, setSeconds, start, stop, reset, restart }
+  const setSeconds = (value: number) => {
+    duration.value = value * 1000
+    reset()
+  }
+
+  const onEndTime = (callback: () => void) => {
+    endHandler = callback
+  }
+
+  return {
+    duration,
+    remaining,
+    isRunning,
+    isFinished,
+    onEndTime,
+    setSeconds,
+    start,
+    stop,
+    reset,
+    restart,
+  }
 }
