@@ -12,14 +12,19 @@ export default defineConfig({
     vueDevTools(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'robots.txt', 'apple-touch-icon.png'],
+      workbox: {
+        // Incluye sonidos y fuente para que funcione sin conexión
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,mp3,otf}'],
+      },
       manifest: {
         name: 'Game Time',
         lang: 'es',
         short_name: 'Game Time',
         description: 'Game Time is a simple game timer for board games',
-        theme_color: '#ffffff',
-        orientation: 'landscape',
+        theme_color: '#ffa800',
+        background_color: '#ffa800',
+        display: 'standalone',
+        orientation: 'any',
         icons: [
           {
             src: '/pwa-192x192.png',
@@ -30,6 +35,12 @@ export default defineConfig({
             src: '/pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
+          },
+          {
+            src: '/maskable-icon-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },
