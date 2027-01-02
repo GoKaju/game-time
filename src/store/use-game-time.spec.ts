@@ -1,11 +1,11 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { playSound } from '../composables/use-sound'
+import { syncCountdown } from '../composables/use-sound'
 import { COLORS } from './colors'
 import { useGameStore } from './use-game-time'
 
 vi.mock('../composables/use-sound', () => ({
-  playSound: vi.fn(),
+  syncCountdown: vi.fn(),
   stopSound: vi.fn(),
   unlockSound: vi.fn(),
 }))
@@ -13,9 +13,9 @@ vi.mock('../composables/use-sound', () => ({
 describe('useGameStore', () => {
   beforeEach(() => {
     vi.useFakeTimers({
-      toFake: ['setInterval', 'clearInterval', 'performance'],
+      toFake: ['setTimeout', 'clearTimeout', 'performance'],
     })
-    vi.mocked(playSound).mockClear()
+    vi.mocked(syncCountdown).mockClear()
     setActivePinia(createPinia())
   })
   afterEach(() => {
@@ -53,7 +53,7 @@ describe('useGameStore', () => {
     game.setSeconds(1)
     game.startGame()
     vi.advanceTimersByTime(1000)
-    expect(playSound).toHaveBeenCalledWith('end')
+    expect(syncCountdown).toHaveBeenLastCalledWith(0, true)
     expect(game.isFinished).toBe(true)
   })
 

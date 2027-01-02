@@ -13,18 +13,25 @@ export default function useTimer(seconds: number = 60) {
   const isFinished = computed(() => remaining.value <= 0)
 
   let deadline = 0
-  let interval: ReturnType<typeof setInterval> | null = null
+  let timeout: ReturnType<typeof setTimeout> | undefined
   let endHandler: (() => void) | undefined
 
   const stop = () => {
-    if (interval) clearInterval(interval)
-    interval = null
+    clearTimeout(timeout)
     isRunning.value = false
+  }
+
+  // El último avance cae justo en la hora límite
+  const schedule = () => {
+    timeout = setTimeout(tick, Math.min(TICK_MS, remaining.value))
   }
 
   const tick = () => {
     remaining.value = Math.max(0, deadline - performance.now())
-    if (remaining.value > 0) return
+    if (remaining.value > 0) {
+      schedule()
+      return
+    }
     stop()
     endHandler?.()
   }
@@ -34,7 +41,7 @@ export default function useTimer(seconds: number = 60) {
     if (isFinished.value) return
     deadline = performance.now() + remaining.value
     isRunning.value = true
-    interval = setInterval(tick, TICK_MS)
+    schedule()
   }
 
   const reset = () => {

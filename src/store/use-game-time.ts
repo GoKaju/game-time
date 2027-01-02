@@ -1,13 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { playSound, stopSound, unlockSound } from '../composables/use-sound'
+import { stopSound, syncCountdown, unlockSound } from '../composables/use-sound'
 import useTimer from '../composables/use-timer'
 import { COLORS } from './colors'
 
 const STORAGE_KEY = 'game-time'
 const MAX_SECONDS = 999
 const DEFAULT_SECONDS = 30
-const BEEP_FROM_SECONDS = 5
 /** Un segundo toque antes de este tiempo se toma como rebote. */
 const TAP_GUARD_MS = 250
 
@@ -78,16 +77,12 @@ export const useGameStore = defineStore('game-time', () => {
 
   // sonidos
   timer.onEndTime(() => {
-    playSound('end')
+    syncCountdown(0, beeps.value)
     navigator.vibrate?.([300, 120, 300])
   })
-  watch(
-    () => Math.ceil(timer.remaining.value / 1000),
-    (left, previous) => {
-      if (!beeps.value || !timer.isRunning.value || left >= previous) return
-      if (left > 0 && left <= BEEP_FROM_SECONDS) playSound('beep')
-    },
-  )
+  watch(timer.remaining, left => {
+    if (timer.isRunning.value) syncCountdown(left, beeps.value)
+  })
 
   // turnos
   const goToTurn = (index: number) => {
