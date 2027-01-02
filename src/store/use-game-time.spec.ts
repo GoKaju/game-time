@@ -7,6 +7,7 @@ import { useGameStore } from './use-game-time'
 vi.mock('../composables/use-sound', () => ({
   syncCountdown: vi.fn(),
   stopSound: vi.fn(),
+  releaseSound: vi.fn(),
   unlockSound: vi.fn(),
 }))
 

@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { stopSound, syncCountdown, unlockSound } from '../composables/use-sound'
+import {
+  releaseSound,
+  stopSound,
+  syncCountdown,
+  unlockSound,
+} from '../composables/use-sound'
 import useTimer from '../composables/use-timer'
 import { COLORS } from './colors'
 
@@ -133,6 +138,7 @@ export const useGameStore = defineStore('game-time', () => {
 
   const stopGame = () => {
     stopSound()
+    releaseSound()
     timer.reset()
     isPaused.value = false
     isPlaying.value = false
