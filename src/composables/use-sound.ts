@@ -11,9 +11,11 @@ interface Note {
   /** Segundos desde el inicio del sonido */
   at: number
   length: number
+  /** Tono suave que se apaga solo, como el de un monitor */
+  isSoft?: boolean
 }
 
-const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.18 }]
+const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.25, isSoft: true }]
 // Cuatro notas descendentes: «perdiste»
 const ALARM: Note[] = [
   { hz: 988, at: 0, length: 0.2 },
@@ -88,18 +90,24 @@ const play = (notes: Note[], delay: number) => {
     output.connect(context.destination)
   }
   const start = context.currentTime + Math.max(0, delay)
-  for (const { hz, at, length } of notes) {
+  for (const { hz, at, length, isSoft } of notes) {
     const from = start + at
     const to = from + length
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
-    // La onda cuadrada tiene armónicos que el altavoz del teléfono sí reproduce
-    oscillator.type = 'square'
+    // La onda cuadrada tiene armónicos: suena más fuerte en un teléfono
+    oscillator.type = isSoft ? 'sine' : 'square'
     oscillator.frequency.value = hz
+    const volume = isSoft ? 0.7 : 0.9
     envelope.gain.setValueAtTime(0, from)
-    envelope.gain.linearRampToValueAtTime(0.9, from + 0.004)
-    envelope.gain.setValueAtTime(0.9, to - 0.03)
-    envelope.gain.linearRampToValueAtTime(0, to)
+    envelope.gain.linearRampToValueAtTime(volume, from + 0.004)
+    if (isSoft) {
+      envelope.gain.setValueAtTime(volume, from + 0.05)
+      envelope.gain.exponentialRampToValueAtTime(0.001, to)
+    } else {
+      envelope.gain.setValueAtTime(volume, to - 0.03)
+      envelope.gain.linearRampToValueAtTime(0, to)
+    }
     oscillator.connect(envelope).connect(output)
     oscillator.start(from)
     oscillator.stop(to)
