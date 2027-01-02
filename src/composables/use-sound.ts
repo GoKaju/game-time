@@ -2,13 +2,19 @@
  * Sonidos sintetizados: no hay archivos que cargar ni que demoren en arrancar.
  * Cada uno se programa un instante antes en el reloj de audio, que es exacto.
  */
-/** Segundos restantes de cada pitido: cada 1 s, luego 1/2 s y al final 1/4 s */
-const BEEPS_AT = [5, 4, 3, 2.5, 2, 1.5, 1, 0.75, 0.5, 0.25]
+/** Segundos restantes de cada pitido: cada 1/2 s, luego 1/4 y al final 1/8 */
+const BEEPS_AT = [
+  ...[5, 4.5, 4, 3.5],
+  ...[3, 2.75, 2.5, 2.25, 2, 1.75, 1.5, 1.25],
+  ...[1, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125],
+]
 const LOOKAHEAD = 0.25
 const TEST_RELEASE_MS = 4000
 
 interface Tone {
   hz: number
+  /** Segundos desde el inicio del sonido */
+  at?: number
   length: number
   type: OscillatorType
   volume: number
@@ -20,6 +26,13 @@ const BEEP: Tone[] = [{ hz: 2000, length: 0.05, type: 'sine', volume: 0.6 }]
 const ALARM: Tone[] = [
   { hz: 220, length: 0.9, type: 'sawtooth', volume: 0.5 },
   { hz: 227, length: 0.9, type: 'square', volume: 0.45 },
+]
+/** Fanfarria ascendente: do, mi, sol, do */
+const FANFARE: Tone[] = [
+  { hz: 523, at: 0, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 659, at: 0.14, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 784, at: 0.28, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 1047, at: 0.42, length: 0.7, type: 'square', volume: 0.6 },
 ]
 
 let context: AudioContext | undefined
@@ -87,8 +100,9 @@ const play = (tones: Tone[], delay: number) => {
     output = context.createGain()
     output.connect(context.destination)
   }
-  const from = context.currentTime + Math.max(0, delay)
-  for (const { hz, length, type, volume } of tones) {
+  const start = context.currentTime + Math.max(0, delay)
+  for (const { hz, at = 0, length, type, volume } of tones) {
+    const from = start + at
     const to = from + length
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
@@ -116,6 +130,11 @@ export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
     if (second === 0) play(ALARM, delay - latency)
     else if (delay > -0.05) play(BEEP, delay - latency)
   }
+}
+
+export const playVictory = () => {
+  stopSound()
+  if (context?.state === 'running') play(FANFARE, 0)
 }
 
 /** Un pitido y la alarma. Devuelve si el audio del navegador está activo. */

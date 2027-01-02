@@ -10,4 +10,8 @@ export const COLORS = [
   { name: 'naranja', background: '#f9700f', text: DARK },
   { name: 'rosa', background: '#ff8cc0', text: DARK },
   { name: 'negro', background: '#161616', text: LIGHT },
+  { name: 'turquesa', background: '#19d3d3', text: DARK },
+  { name: 'marrón', background: '#7a4419', text: LIGHT },
+  { name: 'lima', background: '#9be22d', text: DARK },
+  { name: 'gris', background: '#b9bec6', text: DARK },
 ]
