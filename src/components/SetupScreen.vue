@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { testSound } from '../composables/use-sound'
 import { COLORS } from '../store/colors'
 import { useGameStore } from '../store/use-game-time'
 import StopwatchIllustration from './StopwatchIllustration.vue'
+import TrophyIcon from './TrophyIcon.vue'
 
 const PRESETS = [15, 30, 60, 90, 120]
 
@@ -24,6 +25,14 @@ const onSecondsChange = (event: Event) => {
   const input = event.target as HTMLInputElement
   game.setSeconds(Number(input.value))
   input.value = String(game.seconds)
+}
+
+// Borrar las victorias pide un segundo toque
+const hasWins = computed(() => game.players.some(({ wins }) => wins))
+const isConfirmingReset = ref(false)
+const onResetWins = () => {
+  if (isConfirmingReset.value) game.resetWins()
+  isConfirmingReset.value = !isConfirmingReset.value
 }
 
 // Reordenar: las filas no se mueven en el DOM, solo cambian de jugador, así
@@ -150,12 +159,18 @@ const playerStyle = (color: number) => ({
             />
           </svg>
         </button>
-        <input
-          v-model="player.name"
-          maxlength="18"
-          autocomplete="off"
-          :aria-label="`Nombre del jugador ${index + 1}`"
-        />
+        <div class="identity">
+          <input
+            v-model="player.name"
+            maxlength="18"
+            autocomplete="off"
+            :aria-label="`Nombre del jugador ${index + 1}`"
+          />
+          <span v-if="player.wins">
+            <TrophyIcon />{{ player.wins }}
+            {{ player.wins === 1 ? 'victoria' : 'victorias' }}
+          </span>
+        </div>
         <button
           v-if="game.players.length > 1"
           :aria-label="`${game.nameOf(index)} juega`"
@@ -176,6 +191,13 @@ const playerStyle = (color: number) => ({
       </div>
       <button v-if="game.canAddPlayer" class="add" @click="game.addPlayer">
         Agregar jugador
+      </button>
+      <button v-if="hasWins" class="test" @click="onResetWins">
+        {{
+          isConfirmingReset
+            ? 'Toca otra vez para borrarlas'
+            : 'Reiniciar victorias'
+        }}
       </button>
       <p v-if="canInstallOnIos">
         Para instalarla, toca Compartir y luego Agregar a inicio.
@@ -317,7 +339,7 @@ label input {
   touch-action: none;
 }
 
-.player svg {
+.player button svg {
   width: 26px;
   fill: none;
   stroke: currentColor;
@@ -326,8 +348,27 @@ label input {
   stroke-linejoin: round;
 }
 
-.player input {
+.identity {
   flex: 1;
+  align-self: center;
+}
+
+.identity span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0 6px 4px;
+  font-size: 14px;
+}
+
+.identity svg {
+  width: 18px;
+  stroke: none;
+}
+
+.player input {
+  width: 100%;
+  height: 44px;
   padding: 0 6px;
   border: 0;
   background: none;

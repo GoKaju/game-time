@@ -13,6 +13,8 @@ const TEST_RELEASE_MS = 4000
 
 interface Tone {
   hz: number
+  /** Segundos desde el inicio del sonido */
+  at?: number
   length: number
   type: OscillatorType
   volume: number
@@ -24,6 +26,13 @@ const BEEP: Tone[] = [{ hz: 2000, length: 0.05, type: 'sine', volume: 0.6 }]
 const ALARM: Tone[] = [
   { hz: 220, length: 0.9, type: 'sawtooth', volume: 0.5 },
   { hz: 227, length: 0.9, type: 'square', volume: 0.45 },
+]
+/** Fanfarria ascendente: do, mi, sol, do */
+const FANFARE: Tone[] = [
+  { hz: 523, at: 0, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 659, at: 0.14, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 784, at: 0.28, length: 0.13, type: 'square', volume: 0.6 },
+  { hz: 1047, at: 0.42, length: 0.7, type: 'square', volume: 0.6 },
 ]
 
 let context: AudioContext | undefined
@@ -91,8 +100,9 @@ const play = (tones: Tone[], delay: number) => {
     output = context.createGain()
     output.connect(context.destination)
   }
-  const from = context.currentTime + Math.max(0, delay)
-  for (const { hz, length, type, volume } of tones) {
+  const start = context.currentTime + Math.max(0, delay)
+  for (const { hz, at = 0, length, type, volume } of tones) {
+    const from = start + at
     const to = from + length
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
@@ -120,6 +130,11 @@ export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
     if (second === 0) play(ALARM, delay - latency)
     else if (delay > -0.05) play(BEEP, delay - latency)
   }
+}
+
+export const playVictory = () => {
+  stopSound()
+  if (context?.state === 'running') play(FANFARE, 0)
 }
 
 /** Un pitido y la alarma. Devuelve si el audio del navegador está activo. */

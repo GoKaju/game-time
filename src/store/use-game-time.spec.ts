@@ -8,6 +8,7 @@ vi.mock('../composables/use-sound', () => ({
   syncCountdown: vi.fn(),
   stopSound: vi.fn(),
   releaseSound: vi.fn(),
+  playVictory: vi.fn(),
   unlockSound: vi.fn(),
 }))
 
@@ -102,6 +103,27 @@ describe('useGameStore', () => {
     expect(game.currentIndex).toBe(1)
     expect(game.remaining).toBe(30000)
     expect(game.isPaused).toBe(false)
+  })
+
+  it('should count, undo and reset victories', () => {
+    const game = useGameStore()
+    game.startGame()
+    vi.advanceTimersByTime(1000)
+    game.win(0)
+    expect(game.winnerIndex).toBe(0)
+    game.tap()
+    vi.advanceTimersByTime(60000)
+    expect(game.currentIndex).toBe(0)
+    expect(game.isFinished).toBe(false)
+    game.playAgain()
+    expect(game.winnerIndex).toBe(null)
+    game.win(0)
+    expect(game.players[0].wins).toBe(2)
+    game.undoWin()
+    expect(game.players[0].wins).toBe(1)
+    expect(game.isPaused).toBe(true)
+    game.resetWins()
+    expect(game.players[0].wins).toBe(0)
   })
 
   it('should keep one color per player', () => {

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import {
+  playVictory,
   releaseSound,
   stopSound,
   syncCountdown,
@@ -21,6 +22,7 @@ export interface Player {
   color: number
   /** No recibe turnos, pero conserva su lugar, nombre y color */
   inactive?: boolean
+  wins?: number
 }
 
 interface Settings {
@@ -52,6 +54,7 @@ export const useGameStore = defineStore('game-time', () => {
   const isPlaying = ref(false)
   const isPaused = ref(false)
   const currentIndex = ref(0)
+  const winnerIndex = ref<number | null>(null)
   const timer = useTimer(seconds.value)
   let lastTap = 0
 
@@ -114,19 +117,23 @@ export const useGameStore = defineStore('game-time', () => {
     unlockSound()
     timer.setSeconds(seconds.value)
     lastTap = performance.now()
+    winnerIndex.value = null
     isPlaying.value = true
     goToTurn(findActive(-1, 1))
   }
 
   const tap = () => {
     const now = performance.now()
+    if (winnerIndex.value !== null) return false
     if (!isPlaying.value || isPaused.value || now - lastTap < TAP_GUARD_MS)
-      return
+      return false
     lastTap = now
     goToTurn(nextIndex.value)
+    return true
   }
 
   const pause = () => {
+    if (winnerIndex.value !== null) return
     timer.stop()
     stopSound()
     isPaused.value = true
@@ -154,7 +161,31 @@ export const useGameStore = defineStore('game-time', () => {
     goToTurn(findActive(currentIndex.value, -1))
   }
 
+  const win = (index: number) => {
+    if (!isPlaying.value || isPaused.value || winnerIndex.value !== null) return
+    timer.stop()
+    playVictory()
+    navigator.vibrate?.([100, 60, 100, 60, 400])
+    const player = players.value[index]
+    player.wins = (player.wins ?? 0) + 1
+    winnerIndex.value = index
+  }
+
+  /** Quita la victoria marcada por error y deja la partida en pausa. */
+  const undoWin = () => {
+    if (winnerIndex.value === null) return
+    const player = players.value[winnerIndex.value]
+    player.wins = Math.max(0, (player.wins ?? 0) - 1)
+    winnerIndex.value = null
+    pause()
+  }
+
+  const resetWins = () => {
+    for (const player of players.value) player.wins = 0
+  }
+
   const stopGame = () => {
+    winnerIndex.value = null
     stopSound()
     releaseSound()
     timer.reset()
@@ -234,6 +265,11 @@ export const useGameStore = defineStore('game-time', () => {
     resume,
     restartTurn,
     previousTurn,
+    winnerIndex,
+    win,
+    undoWin,
+    playAgain: startGame,
+    resetWins,
     stopGame,
     addPlayer,
     removePlayer,
