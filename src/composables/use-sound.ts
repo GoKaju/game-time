@@ -1,142 +1,132 @@
-import END_URL from '../assets/end.mp3'
-
 /**
- * La cuenta final es una sola pista: silencio, cinco pitidos y la alarma. Se
- * inicia unos segundos antes y se ajusta al reloj durante los silencios; así
- * la demora de iOS al arrancar un audio no retrasa ni recorta los sonidos.
- * Usa <audio> porque iOS calla Web Audio con el interruptor de silencio.
+ * Sonidos sintetizados: no hay archivos que cargar ni que demoren en arrancar.
+ * Cada uno se programa un instante antes en el reloj de audio, que es exacto.
  */
-const RATE = 44100
-const LEAD = 3
-const BEEPS = 5
-const ALARM_AT = LEAD + BEEPS
-const BEEP_LENGTH = 0.25
-const BEEP_HZ = 2000
-/** Entrada a la pista sin pitidos: justo después del último */
-const ALARM_ONLY_FROM = ALARM_AT - 1 + BEEP_LENGTH
-const TEST_FROM = ALARM_AT - 1.4
+const BEEP_SECONDS = [5, 4, 3, 2, 1]
+const LOOKAHEAD = 0.25
+const TEST_RELEASE_MS = 4000
 
-let track: HTMLAudioElement | undefined
-let isUnlocked = false
-let isActive = false
-
-/** Alarma sin el silencio inicial del archivo y a volumen máximo. */
-const loadAlarm = async () => {
-  const response = await fetch(END_URL)
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  const decoder = new OfflineAudioContext(1, 1, RATE)
-  const decoded = await decoder.decodeAudioData(await response.arrayBuffer())
-  const samples = decoded.getChannelData(0)
-  const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
-  const start = samples.findIndex(value => Math.abs(value) > peak * 0.1)
-  return samples.slice(start).map(value => (value / peak) * 0.98)
+interface Note {
+  hz: number
+  /** Segundos desde el inicio del sonido */
+  at: number
+  length: number
 }
 
-/** Dos armónicos agudos, donde el altavoz de un teléfono rinde más. */
-const beepSample = (index: number) => {
-  const time = index / RATE
-  const fade = Math.min(1, time / 0.004, (BEEP_LENGTH - time) / 0.02)
-  const wave = (harmonic: number) =>
-    Math.sin(2 * Math.PI * BEEP_HZ * harmonic * time)
-  return Math.tanh(2.5 * (wave(1) + 0.4 * wave(2))) * 0.95 * fade
-}
+const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.18 }]
+// Cuatro notas descendentes: «perdiste»
+const ALARM: Note[] = [
+  { hz: 988, at: 0, length: 0.2 },
+  { hz: 784, at: 0.2, length: 0.2 },
+  { hz: 622, at: 0.4, length: 0.2 },
+  { hz: 466, at: 0.6, length: 0.9 },
+]
 
-const encodeWav = (samples: Float32Array) => {
-  const view = new DataView(new ArrayBuffer(44 + samples.length * 2))
+let context: AudioContext | undefined
+let output: GainNode | undefined
+let silence: HTMLAudioElement | undefined
+let releaseTimeout: ReturnType<typeof setTimeout> | undefined
+const scheduled = new Set<number>()
+
+/** Un segundo de silencio en WAV (8 bits, 8 kHz). */
+const createSilence = () => {
+  const length = 8000
+  const bytes = new Uint8Array(44 + length).fill(128)
+  const view = new DataView(bytes.buffer)
   const text = (offset: number, value: string) =>
-    [...value].forEach((char, i) =>
-      view.setUint8(offset + i, char.charCodeAt(0)),
-    )
+    [...value].forEach((char, i) => (bytes[offset + i] = char.charCodeAt(0)))
   text(0, 'RIFF')
-  view.setUint32(4, 36 + samples.length * 2, true)
+  view.setUint32(4, 36 + length, true)
   text(8, 'WAVEfmt ')
   view.setUint32(16, 16, true)
   view.setUint16(20, 1, true)
   view.setUint16(22, 1, true)
-  view.setUint32(24, RATE, true)
-  view.setUint32(28, RATE * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
+  view.setUint32(24, 8000, true)
+  view.setUint32(28, 8000, true)
+  view.setUint16(32, 1, true)
+  view.setUint16(34, 8, true)
   text(36, 'data')
-  view.setUint32(40, samples.length * 2, true)
-  samples.forEach((value, i) => view.setInt16(44 + i * 2, value * 32767, true))
-  return new Blob([view], { type: 'audio/wav' })
-}
-
-export const loadSound = async () => {
-  try {
-    const alarm = await loadAlarm()
-    const samples = new Float32Array(ALARM_AT * RATE + alarm.length)
-    for (let beep = 0; beep < BEEPS; beep++) {
-      for (let i = 0; i < BEEP_LENGTH * RATE; i++) {
-        samples[(LEAD + beep) * RATE + i] = beepSample(i)
-      }
-    }
-    samples.set(alarm, ALARM_AT * RATE)
-    track = new Audio(URL.createObjectURL(encodeWav(samples)))
-    track.preload = 'auto'
-  } catch (error) {
-    console.error('No se pudo cargar el sonido', error)
-  }
+  view.setUint32(40, length, true)
+  const element = new Audio(
+    URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })),
+  )
+  element.loop = true
+  return element
 }
 
 /** iOS solo permite audio tras un toque: llamar desde un evento del usuario. */
 export const unlockSound = async () => {
-  if (!track || isUnlocked || isActive) return
-  track.muted = true
-  try {
-    await track.play()
-    isUnlocked = true
-    if (!isActive) track.pause()
-  } catch {
-    // Se reintenta en el siguiente toque
-  } finally {
-    track.muted = false
+  clearTimeout(releaseTimeout)
+  if (!context) {
+    const { audioSession } = navigator as Navigator & {
+      audioSession?: { type: string }
+    }
+    if (audioSession) audioSession.type = 'playback'
+    context = new AudioContext({ latencyHint: 'interactive' })
   }
+  // Con un <audio> sonando, iOS no calla Web Audio con el modo silencio
+  silence ??= createSilence()
+  if (silence.paused) silence.play().catch(() => {})
+  if (context.state !== 'running') await context.resume().catch(() => {})
 }
 
-const playFrom = async (position: number) => {
-  if (!track) return false
-  isActive = true
-  track.muted = false
-  track.playbackRate = 1
-  track.currentTime = position
-  try {
-    await track.play()
-    return true
-  } catch {
-    // Si ya no está activa, la detuvo un cambio de turno: no es un fallo
-    return !isActive
-  }
+/** Suelta el canal de audio del teléfono al terminar de jugar. */
+export const releaseSound = () => {
+  silence?.pause()
 }
 
 export const stopSound = () => {
-  if (!isActive) return
-  isActive = false
-  track?.pause()
+  output?.disconnect()
+  output = undefined
+  scheduled.clear()
 }
 
-/** Llamar en cada avance del reloj: arranca la pista y la mantiene a tiempo. */
-export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
-  const position = ALARM_AT - remainingMs / 1000
-  if (!isActive) {
-    if (position >= (withBeeps ? 0 : ALARM_ONLY_FROM)) playFrom(position)
-    return
+const play = (notes: Note[], delay: number) => {
+  if (!context) return
+  if (!output) {
+    output = context.createGain()
+    output.connect(context.destination)
   }
-  if (!track || track.paused || track.seeking) return
-
-  // Corrige con la velocidad, que no produce cortes, y solo en los silencios
-  const isBeeping =
-    withBeeps && position > LEAD - 0.1 && position % 1 < BEEP_LENGTH + 0.05
-  const drift = position - track.currentTime
-  const isOnTime = Math.abs(drift) < 0.012 || position >= ALARM_AT
-  const rate =
-    isBeeping || isOnTime ? 1 : 1 + Math.max(-0.4, Math.min(0.4, drift * 3))
-  if (Math.abs(track.playbackRate - rate) > 0.01) track.playbackRate = rate
+  const start = context.currentTime + Math.max(0, delay)
+  for (const { hz, at, length } of notes) {
+    const from = start + at
+    const to = from + length
+    const oscillator = context.createOscillator()
+    const envelope = context.createGain()
+    // La onda cuadrada tiene armónicos que el altavoz del teléfono sí reproduce
+    oscillator.type = 'square'
+    oscillator.frequency.value = hz
+    envelope.gain.setValueAtTime(0, from)
+    envelope.gain.linearRampToValueAtTime(0.9, from + 0.004)
+    envelope.gain.setValueAtTime(0.9, to - 0.03)
+    envelope.gain.linearRampToValueAtTime(0, to)
+    oscillator.connect(envelope).connect(output)
+    oscillator.start(from)
+    oscillator.stop(to)
+  }
 }
 
-/** Un pitido y la alarma. Devuelve si el navegador aceptó reproducirlos. */
-export const testSound = () => {
+/** Llamar en cada avance del reloj: programa lo que está por sonar. */
+export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
+  if (context?.state !== 'running') return
+  const latency = Math.min(LOOKAHEAD, context.outputLatency || 0)
+  for (const second of withBeeps ? [...BEEP_SECONDS, 0] : [0]) {
+    const delay = remainingMs / 1000 - second
+    if (scheduled.has(second) || delay - latency > LOOKAHEAD) continue
+    scheduled.add(second)
+    // Un pitido atrasado se omite; la alarma suena siempre
+    if (second === 0) play(ALARM, delay - latency)
+    else if (delay > -0.05) play(BEEP, delay - latency)
+  }
+}
+
+/** Un pitido y la alarma. Devuelve si el audio del navegador está activo. */
+export const testSound = async () => {
+  await unlockSound()
   stopSound()
-  return playFrom(TEST_FROM)
+  if (context?.state !== 'running') return false
+  play(BEEP, 0)
+  play(ALARM, 1)
+  releaseTimeout = setTimeout(releaseSound, TEST_RELEASE_MS)
+  return true
 }

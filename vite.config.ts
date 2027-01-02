@@ -13,8 +13,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
-        // Incluye sonidos y fuente para que funcione sin conexión
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,mp3,otf}'],
+        // Incluye la fuente para que funcione sin conexión
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,otf}'],
       },
       manifest: {
         name: 'Game Time',
