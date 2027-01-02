@@ -16,7 +16,7 @@ interface Note {
   isPure?: boolean
 }
 
-const BEEP: Note[] = [{ hz: 1000, at: 0, length: 0.1, isPure: true }]
+const BEEP: Note[] = [{ hz: 2000, at: 0, length: 0.05, isPure: true }]
 // Cuatro notas descendentes: «perdiste»
 const ALARM: Note[] = [
   { hz: 988, at: 0, length: 0.2 },
