@@ -2,7 +2,8 @@
  * Sonidos sintetizados: no hay archivos que cargar ni que demoren en arrancar.
  * Cada uno se programa un instante antes en el reloj de audio, que es exacto.
  */
-const BEEP_SECONDS = [5, 4, 3, 2, 1]
+/** Segundos restantes de cada pitido: cada 1 s, luego 1/2 s y al final 1/4 s */
+const BEEPS_AT = [5, 4, 3, 2.5, 2, 1.5, 1, 0.75, 0.5, 0.25]
 const LOOKAHEAD = 0.25
 const TEST_RELEASE_MS = 4000
 
@@ -15,7 +16,7 @@ interface Note {
   isSoft?: boolean
 }
 
-const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.25, isSoft: true }]
+const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.12, isSoft: true }]
 // Cuatro notas descendentes: «perdiste»
 const ALARM: Note[] = [
   { hz: 988, at: 0, length: 0.2 },
@@ -102,7 +103,7 @@ const play = (notes: Note[], delay: number) => {
     envelope.gain.setValueAtTime(0, from)
     envelope.gain.linearRampToValueAtTime(volume, from + 0.004)
     if (isSoft) {
-      envelope.gain.setValueAtTime(volume, from + 0.05)
+      envelope.gain.setValueAtTime(volume, from + 0.04)
       envelope.gain.exponentialRampToValueAtTime(0.001, to)
     } else {
       envelope.gain.setValueAtTime(volume, to - 0.03)
@@ -118,7 +119,7 @@ const play = (notes: Note[], delay: number) => {
 export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
   if (context?.state !== 'running') return
   const latency = Math.min(LOOKAHEAD, context.outputLatency || 0)
-  for (const second of withBeeps ? [...BEEP_SECONDS, 0] : [0]) {
+  for (const second of withBeeps ? [...BEEPS_AT, 0] : [0]) {
     const delay = remainingMs / 1000 - second
     if (scheduled.has(second) || delay - latency > LOOKAHEAD) continue
     scheduled.add(second)
