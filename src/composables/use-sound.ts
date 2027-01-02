@@ -7,22 +7,19 @@ const BEEPS_AT = [5, 4, 3, 2.5, 2, 1.5, 1, 0.75, 0.5, 0.25]
 const LOOKAHEAD = 0.25
 const TEST_RELEASE_MS = 4000
 
-interface Note {
+interface Tone {
   hz: number
-  /** Segundos desde el inicio del sonido */
-  at: number
   length: number
-  /** Tono puro a menor volumen, como el de un osciloscopio */
-  isPure?: boolean
+  type: OscillatorType
+  volume: number
 }
 
-const BEEP: Note[] = [{ hz: 2000, at: 0, length: 0.05, isPure: true }]
-// Cuatro notas descendentes: «perdiste»
-const ALARM: Note[] = [
-  { hz: 988, at: 0, length: 0.2 },
-  { hz: 784, at: 0.2, length: 0.2 },
-  { hz: 622, at: 0.4, length: 0.2 },
-  { hz: 466, at: 0.6, length: 0.9 },
+/** Pulso corto y agudo, tipo osciloscopio */
+const BEEP: Tone[] = [{ hz: 2000, length: 0.05, type: 'sine', volume: 0.6 }]
+/** Bocina: dos tonos casi iguales que vibran al sumarse */
+const ALARM: Tone[] = [
+  { hz: 220, length: 0.9, type: 'sawtooth', volume: 0.5 },
+  { hz: 227, length: 0.9, type: 'square', volume: 0.45 },
 ]
 
 let context: AudioContext | undefined
@@ -84,22 +81,19 @@ export const stopSound = () => {
   scheduled.clear()
 }
 
-const play = (notes: Note[], delay: number) => {
+const play = (tones: Tone[], delay: number) => {
   if (!context) return
   if (!output) {
     output = context.createGain()
     output.connect(context.destination)
   }
-  const start = context.currentTime + Math.max(0, delay)
-  for (const { hz, at, length, isPure } of notes) {
-    const from = start + at
+  const from = context.currentTime + Math.max(0, delay)
+  for (const { hz, length, type, volume } of tones) {
     const to = from + length
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
-    // La onda cuadrada tiene armónicos: suena más fuerte en un teléfono
-    oscillator.type = isPure ? 'sine' : 'square'
+    oscillator.type = type
     oscillator.frequency.value = hz
-    const volume = isPure ? 0.6 : 0.9
     envelope.gain.setValueAtTime(0, from)
     envelope.gain.linearRampToValueAtTime(volume, from + 0.004)
     envelope.gain.setValueAtTime(volume, to - 0.01)
