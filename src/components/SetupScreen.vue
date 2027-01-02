@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
+import { testSound } from '../composables/use-sound'
 import { COLORS } from '../store/colors'
 import { useGameStore } from '../store/use-game-time'
 import StopwatchIllustration from './StopwatchIllustration.vue'
@@ -11,6 +12,13 @@ const game = useGameStore()
 // Solo iOS define `standalone`; es false en Safari y true ya instalada
 const canInstallOnIos =
   (navigator as Navigator & { standalone?: boolean }).standalone === false
+
+const soundMessage = ref('')
+const onTestSound = async () => {
+  soundMessage.value = (await testSound())
+    ? 'Si no la oyes, sube el volumen y revisa si tienes audífonos o Bluetooth conectados.'
+    : 'El navegador bloqueó el sonido. Cierra la app, ábrela de nuevo y vuelve a probar.'
+}
 
 const onSecondsChange = (event: Event) => {
   const input = event.target as HTMLInputElement
@@ -102,6 +110,8 @@ const playerStyle = (color: number) => ({
         <input v-model="game.beeps" type="checkbox" />
         Pitidos en los últimos 5 segundos
       </label>
+      <button class="test" @click="onTestSound">Probar sonido</button>
+      <p role="status">{{ soundMessage }}</p>
     </section>
 
     <section class="players">
@@ -318,9 +328,21 @@ label input {
   background: none;
 }
 
+.test {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  background: #ffc95c;
+}
+
 p {
-  margin: 4px 0;
+  max-width: 36ch;
+  margin: 4px auto;
   text-align: center;
+}
+
+p:empty {
+  display: none;
 }
 
 .start {

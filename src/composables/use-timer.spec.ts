@@ -5,7 +5,7 @@ import useTimer from './use-timer'
 describe('useTimer', () => {
   beforeEach(() => {
     vi.useFakeTimers({
-      toFake: ['setInterval', 'clearInterval', 'performance'],
+      toFake: ['setTimeout', 'clearTimeout', 'performance'],
     })
   })
   afterEach(() => {
