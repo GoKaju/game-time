@@ -2,24 +2,24 @@
  * Sonidos sintetizados: no hay archivos que cargar ni que demoren en arrancar.
  * Cada uno se programa un instante antes en el reloj de audio, que es exacto.
  */
-const BEEP_SECONDS = [5, 4, 3, 2, 1]
+/** Segundos restantes de cada pitido: cada 1 s, luego 1/2 s y al final 1/4 s */
+const BEEPS_AT = [5, 4, 3, 2.5, 2, 1.5, 1, 0.75, 0.5, 0.25]
 const LOOKAHEAD = 0.25
 const TEST_RELEASE_MS = 4000
 
-interface Note {
+interface Tone {
   hz: number
-  /** Segundos desde el inicio del sonido */
-  at: number
   length: number
+  type: OscillatorType
+  volume: number
 }
 
-const BEEP: Note[] = [{ hz: 1500, at: 0, length: 0.18 }]
-// Cuatro notas descendentes: «perdiste»
-const ALARM: Note[] = [
-  { hz: 988, at: 0, length: 0.2 },
-  { hz: 784, at: 0.2, length: 0.2 },
-  { hz: 622, at: 0.4, length: 0.2 },
-  { hz: 466, at: 0.6, length: 0.9 },
+/** Pulso corto y agudo, tipo osciloscopio */
+const BEEP: Tone[] = [{ hz: 2000, length: 0.05, type: 'sine', volume: 0.6 }]
+/** Bocina: dos tonos casi iguales que vibran al sumarse */
+const ALARM: Tone[] = [
+  { hz: 220, length: 0.9, type: 'sawtooth', volume: 0.5 },
+  { hz: 227, length: 0.9, type: 'square', volume: 0.45 },
 ]
 
 let context: AudioContext | undefined
@@ -81,24 +81,22 @@ export const stopSound = () => {
   scheduled.clear()
 }
 
-const play = (notes: Note[], delay: number) => {
+const play = (tones: Tone[], delay: number) => {
   if (!context) return
   if (!output) {
     output = context.createGain()
     output.connect(context.destination)
   }
-  const start = context.currentTime + Math.max(0, delay)
-  for (const { hz, at, length } of notes) {
-    const from = start + at
+  const from = context.currentTime + Math.max(0, delay)
+  for (const { hz, length, type, volume } of tones) {
     const to = from + length
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
-    // La onda cuadrada tiene armónicos que el altavoz del teléfono sí reproduce
-    oscillator.type = 'square'
+    oscillator.type = type
     oscillator.frequency.value = hz
     envelope.gain.setValueAtTime(0, from)
-    envelope.gain.linearRampToValueAtTime(0.9, from + 0.004)
-    envelope.gain.setValueAtTime(0.9, to - 0.03)
+    envelope.gain.linearRampToValueAtTime(volume, from + 0.004)
+    envelope.gain.setValueAtTime(volume, to - 0.01)
     envelope.gain.linearRampToValueAtTime(0, to)
     oscillator.connect(envelope).connect(output)
     oscillator.start(from)
@@ -110,7 +108,7 @@ const play = (notes: Note[], delay: number) => {
 export const syncCountdown = (remainingMs: number, withBeeps: boolean) => {
   if (context?.state !== 'running') return
   const latency = Math.min(LOOKAHEAD, context.outputLatency || 0)
-  for (const second of withBeeps ? [...BEEP_SECONDS, 0] : [0]) {
+  for (const second of withBeeps ? [...BEEPS_AT, 0] : [0]) {
     const delay = remainingMs / 1000 - second
     if (scheduled.has(second) || delay - latency > LOOKAHEAD) continue
     scheduled.add(second)
