@@ -2,8 +2,12 @@
  * Sonidos sintetizados: no hay archivos que cargar ni que demoren en arrancar.
  * Cada uno se programa un instante antes en el reloj de audio, que es exacto.
  */
-/** Segundos restantes de cada pitido: cada 1 s, luego 1/2 s y al final 1/4 s */
-const BEEPS_AT = [5, 4, 3, 2.5, 2, 1.5, 1, 0.75, 0.5, 0.25]
+/** Segundos restantes de cada pitido: cada 1/2 s, luego 1/4 y al final 1/8 */
+const BEEPS_AT = [
+  ...[5, 4.5, 4, 3.5],
+  ...[3, 2.75, 2.5, 2.25, 2, 1.75, 1.5, 1.25],
+  ...[1, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125],
+]
 const LOOKAHEAD = 0.25
 const TEST_RELEASE_MS = 4000
 

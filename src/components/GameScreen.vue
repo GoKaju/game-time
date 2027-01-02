@@ -28,7 +28,7 @@ const tenths = computed(() => Math.ceil(game.remaining / 100))
 const elapsed = computed(() => 1 - game.remaining / game.duration)
 
 const hint = computed(() =>
-  game.players.length > 1
+  game.activeCount > 1
     ? `Toca para pasar a ${game.nameOf(game.nextIndex)}`
     : 'Toca para reiniciar',
 )
@@ -131,6 +131,24 @@ onUnmounted(() => {
         Turno anterior
       </button>
       <button class="big-button" @click="game.stopGame">Terminar</button>
+      <template v-if="game.players.length > 1">
+        <p>Toca un jugador para inactivarlo o activarlo</p>
+        <div class="roster">
+          <button
+            v-for="(player, index) in game.players"
+            :key="index"
+            :class="{ inactive: player.inactive }"
+            :style="{
+              background: COLORS[player.color].background,
+              color: COLORS[player.color].text,
+            }"
+            :aria-pressed="!player.inactive"
+            @click="game.togglePlayer(index)"
+          >
+            {{ game.nameOf(index) }}
+          </button>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -252,6 +270,32 @@ onUnmounted(() => {
 
 .menu button {
   background: #4b403b;
+}
+
+.menu p {
+  margin: 8px 0 0;
+  text-align: center;
+}
+
+.roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.roster button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid #fff;
+  border-radius: 22px;
+  overflow-wrap: anywhere;
+}
+
+.roster .inactive {
+  border-style: dashed;
+  opacity: 0.45;
+  text-decoration: line-through;
 }
 
 .menu .continue {

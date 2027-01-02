@@ -71,6 +71,39 @@ describe('useGameStore', () => {
     expect(names()).toBe('213')
   })
 
+  it('should skip inactive players and keep at least one active', () => {
+    const game = useGameStore()
+    game.addPlayer()
+    game.togglePlayer(0)
+    game.startGame()
+    expect(game.currentIndex).toBe(1)
+    vi.advanceTimersByTime(300)
+    game.tap()
+    expect(game.currentIndex).toBe(2)
+    vi.advanceTimersByTime(300)
+    game.tap()
+    expect(game.currentIndex).toBe(1)
+    game.previousTurn()
+    expect(game.currentIndex).toBe(2)
+    game.togglePlayer(1)
+    game.togglePlayer(2)
+    expect(game.activeCount).toBe(1)
+    game.removePlayer(2)
+    expect(game.activeCount).toBe(1)
+  })
+
+  it('should pass the turn when the current player is deactivated', () => {
+    const game = useGameStore()
+    game.startGame()
+    vi.advanceTimersByTime(5000)
+    game.pause()
+    game.togglePlayer(0)
+    game.resume()
+    expect(game.currentIndex).toBe(1)
+    expect(game.remaining).toBe(30000)
+    expect(game.isPaused).toBe(false)
+  })
+
   it('should keep one color per player', () => {
     const game = useGameStore()
     const unique = () => new Set(game.players.map(({ color }) => color)).size

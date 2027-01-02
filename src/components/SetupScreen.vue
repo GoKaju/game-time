@@ -121,7 +121,7 @@ const playerStyle = (color: number) => ({
         :key="index"
         ref="rows"
         class="player"
-        :class="{ dragged: dragged === index }"
+        :class="{ dragged: dragged === index, inactive: player.inactive }"
         :style="playerStyle(player.color)"
       >
         <button
@@ -156,6 +156,16 @@ const playerStyle = (color: number) => ({
           autocomplete="off"
           :aria-label="`Nombre del jugador ${index + 1}`"
         />
+        <button
+          v-if="game.players.length > 1"
+          :aria-label="`${game.nameOf(index)} juega`"
+          :aria-pressed="!player.inactive"
+          @click="game.togglePlayer(index)"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M12 3v8M7 6.5a7.5 7.5 0 1 0 10 0" />
+          </svg>
+        </button>
         <button
           v-if="game.players.length > 1"
           :aria-label="`Quitar a ${game.nameOf(index)}`"
@@ -277,6 +287,14 @@ label input {
   display: flex;
   padding: 4px;
   border-radius: 14px;
+}
+
+.player.inactive {
+  opacity: 0.45;
+}
+
+.player.inactive input {
+  text-decoration: line-through;
 }
 
 .player.dragged {

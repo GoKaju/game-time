@@ -19,6 +19,8 @@ export interface Player {
   name: string
   /** Índice en COLORS */
   color: number
+  /** No recibe turnos, pero conserva su lugar, nombre y color */
+  inactive?: boolean
 }
 
 interface Settings {
@@ -56,8 +58,19 @@ export const useGameStore = defineStore('game-time', () => {
   const nameOf = (index: number) =>
     players.value[index].name.trim() || `Jugador ${index + 1}`
 
-  const nextIndex = computed(
-    () => (currentIndex.value + 1) % players.value.length,
+  /** Siguiente jugador activo en la dirección dada; el mismo si no hay otro. */
+  const findActive = (from: number, step: 1 | -1) => {
+    const count = players.value.length
+    for (let offset = 1; offset <= count; offset++) {
+      const index = (from + offset * step + count) % count
+      if (!players.value[index].inactive) return index
+    }
+    return from
+  }
+
+  const nextIndex = computed(() => findActive(currentIndex.value, 1))
+  const activeCount = computed(
+    () => players.value.filter(player => !player.inactive).length,
   )
   const canAddPlayer = computed(() => players.value.length < COLORS.length)
 
@@ -91,9 +104,8 @@ export const useGameStore = defineStore('game-time', () => {
 
   // turnos
   const goToTurn = (index: number) => {
-    const count = players.value.length
     stopSound()
-    currentIndex.value = (index + count) % count
+    currentIndex.value = index
     isPaused.value = false
     timer.restart()
   }
@@ -103,7 +115,7 @@ export const useGameStore = defineStore('game-time', () => {
     timer.setSeconds(seconds.value)
     lastTap = performance.now()
     isPlaying.value = true
-    goToTurn(0)
+    goToTurn(findActive(-1, 1))
   }
 
   const tap = () => {
@@ -122,18 +134,24 @@ export const useGameStore = defineStore('game-time', () => {
 
   const resume = () => {
     unlockSound()
+    // Lo inactivaron durante la pausa: el turno es del siguiente
+    if (players.value[currentIndex.value].inactive) {
+      goToTurn(nextIndex.value)
+      return
+    }
     isPaused.value = false
     timer.start()
   }
 
   const restartTurn = () => {
     unlockSound()
-    goToTurn(currentIndex.value)
+    const { inactive } = players.value[currentIndex.value]
+    goToTurn(inactive ? nextIndex.value : currentIndex.value)
   }
 
   const previousTurn = () => {
     unlockSound()
-    goToTurn(currentIndex.value - 1)
+    goToTurn(findActive(currentIndex.value, -1))
   }
 
   const stopGame = () => {
@@ -157,7 +175,16 @@ export const useGameStore = defineStore('game-time', () => {
   }
 
   const removePlayer = (index: number) => {
-    if (players.value.length > 1) players.value.splice(index, 1)
+    if (players.value.length <= 1) return
+    players.value.splice(index, 1)
+    if (activeCount.value === 0) players.value[0].inactive = false
+  }
+
+  /** Activa o inactiva; siempre queda al menos uno activo. */
+  const togglePlayer = (index: number) => {
+    const player = players.value[index]
+    if (!player.inactive && activeCount.value <= 1) return
+    player.inactive = !player.inactive
   }
 
   const movePlayer = (from: number, to: number) => {
@@ -195,6 +222,7 @@ export const useGameStore = defineStore('game-time', () => {
     isPaused,
     currentIndex,
     nextIndex,
+    activeCount,
     canAddPlayer,
     duration: timer.duration,
     remaining: timer.remaining,
@@ -209,6 +237,7 @@ export const useGameStore = defineStore('game-time', () => {
     stopGame,
     addPlayer,
     removePlayer,
+    togglePlayer,
     movePlayer,
     changeColor,
     setSeconds,
