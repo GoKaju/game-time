@@ -105,6 +105,22 @@ describe('useGameStore', () => {
     expect(game.isPaused).toBe(false)
   })
 
+  it('should freeze the time while the screen is held', () => {
+    const game = useGameStore()
+    game.startGame()
+    vi.advanceTimersByTime(1000)
+    game.freeze()
+    vi.advanceTimersByTime(2500)
+    expect(game.remaining).toBe(29000)
+    game.unfreeze()
+    vi.advanceTimersByTime(1000)
+    expect(game.remaining).toBe(28000)
+    game.pause()
+    game.unfreeze()
+    vi.advanceTimersByTime(1000)
+    expect(game.remaining).toBe(28000)
+  })
+
   it('should count, undo and reset victories', () => {
     const game = useGameStore()
     game.startGame()

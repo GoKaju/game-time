@@ -132,6 +132,17 @@ export const useGameStore = defineStore('game-time', () => {
     return true
   }
 
+  /** Congela el tiempo mientras se mantiene presionada la pantalla. */
+  const freeze = () => {
+    timer.stop()
+    stopSound()
+  }
+
+  const unfreeze = () => {
+    if (!isPlaying.value || isPaused.value || winnerIndex.value !== null) return
+    timer.start()
+  }
+
   const pause = () => {
     if (winnerIndex.value !== null) return
     timer.stop()
@@ -265,6 +276,8 @@ export const useGameStore = defineStore('game-time', () => {
     resume,
     restartTurn,
     previousTurn,
+    freeze,
+    unfreeze,
     winnerIndex,
     win,
     undoWin,

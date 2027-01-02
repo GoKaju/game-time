@@ -7,7 +7,7 @@ import { useGameStore } from '../store/use-game-time'
 import TrophyIcon from './TrophyIcon.vue'
 import VictoryScreen from './VictoryScreen.vue'
 
-const HOLD_MS = 5000
+const HOLD_MS = 3000
 /** Antes de esto es un toque normal y no se muestra el aviso */
 const HOLD_HINT_MS = 600
 
@@ -42,7 +42,7 @@ const hint = computed(() =>
 )
 
 // Mantener presionado marca la victoria de quien tenía el turno al tocar. El
-// turno pasa de inmediato igual, para no demorar los toques normales.
+// turno pasa de inmediato igual, pero su tiempo no corre hasta soltar.
 const holder = ref<number | null>(null)
 let holdPointer: number | undefined
 let presser = 0
@@ -51,6 +51,7 @@ let holdTimeouts: ReturnType<typeof setTimeout>[] = []
 const cancelHold = () => {
   holdTimeouts.forEach(clearTimeout)
   holdTimeouts = []
+  if (holdPointer !== undefined) game.unfreeze()
   holdPointer = undefined
   holder.value = null
 }
@@ -58,6 +59,7 @@ const cancelHold = () => {
 const startHold = (pointerId: number) => {
   cancelHold()
   holdPointer = pointerId
+  game.freeze()
   holdTimeouts = [
     setTimeout(() => (holder.value = presser), HOLD_HINT_MS),
     setTimeout(() => {
@@ -165,7 +167,7 @@ onUnmounted(() => {
         >{{ Math.floor(tenths / 10) }}<small>.{{ tenths % 10 }}</small></span
       >
       <span class="hint">
-        {{ hint }}<br /><small>Mantén 5 segundos para marcar victoria</small>
+        {{ hint }}<br /><small>Mantén 3 segundos para marcar victoria</small>
       </span>
     </button>
 
